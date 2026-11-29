@@ -41,6 +41,7 @@
     </section>
 
     <section class="chart-card">
+      <div id="patDetail" class="pat-detail" hidden></div>
       <div class="toolbar" id="toggles"></div>
       <label class="check"><input type="checkbox" id="showLow"> Hiện cả mô hình độ tin cậy thấp</label>
       <div id="chartMain" class="chart"></div>
@@ -53,7 +54,7 @@
     <div class="cols">
       <section>
         <h2>Mô hình nến <span class="muted" id="patCount"></span></h2>
-        <p class="muted small">Bấm vào một mô hình để chart nhảy tới đó. ★ = độ tin cậy cao.</p>
+        <p class="muted small">Bấm vào một mô hình: biểu đồ sẽ phóng tới và tô sáng các nến tạo nên mô hình. ★ = độ tin cậy cao.</p>
         <ul id="patterns" class="plist"></ul>
       </section>
       <section>
