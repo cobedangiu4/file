@@ -5,7 +5,8 @@ const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const fmt = (x, d = 2) => (x == null ? "–" : Number(x).toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
 
-let charts = {}, S = {}, data = null, syncing = false;
+let charts = {}, S = {}, data = null, syncing = false; selected = null;
+const HL = "#f5b301";
 
 const LINES = [
   { key: "sma20", label: "SMA20", color: "#f0a30a", on: true },
@@ -43,6 +44,9 @@ function initCharts() {
   );
   charts.main.priceScale("right").applyOptions({ scaleMargins: { top: 0.05, bottom: 0.25 } });
 
+  S.band = charts.main.addHistogramSeries({ priceScaleId: "band", lastValueVisible: false, priceLineVisible: false,
+    autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) });
+    charts.main.priceScale("band").applyOptions({ scaleMargins: { top: 0, bottom: 0 } });
   S.candle = charts.main.addCandlestickSeries({ borderVisible: false });
   S.vol = charts.main.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
   charts.main.priceScale("vol").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
@@ -82,6 +86,7 @@ const series = (key) => data.candles.map((c) => (c[key] == null ? { time: c.time
 function paintCharts() {
   const C = data.candles;
   S.candle.applyOptions({ upColor: up(), downColor: down(), wickUpColor: up(), wickDownColor: down() });
+  paintHighlight();
   S.candle.setData(C.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
   S.vol.setData(C.map((c) => ({ time: c.time, value: c.volume, color: (c.close >= c.open ? up() : down()) + "88" })));
   ["sma20", "sma50", "sma200", "ema12", "ema26", "bb_upper", "bb_mid", "bb_lower"].forEach((k) => S[k].setData(series(k)));
@@ -89,6 +94,61 @@ function paintCharts() {
   S.hist.setData(C.map((c) => (c.macd_hist == null ? { time: c.time } : { time: c.time, value: c.macd_hist, color: c.macd_hist >= 0 ? up() : down() })));
   S.macd.setData(series("macd")); S.sig.setData(series("macd_signal"));
   applyToggles(); paintMarkers();
+}
+
+const visiblePatterns = () => data.patterns.filter((p) => $("#showLow").checked || p.confidence !== "thấp");
+
+// Tô sáng các nền của mô hình đang chọn: viền + bấc màu vàng, thêm dải nến mở ở phía sau 
+function paintHighlight() {
+  const C = data.candles, hi = selected ? selected.index : -1, lo = selected ? hi - (selected.n_candles || 1) + 1 : -1;
+  S.candle.setData(C.map((c, i) => {
+    const o = { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close };
+    if (i >= lo && i <= hi) { o.borderColor = HL; o.wickColor = HL; }
+    return o;
+  }));
+  S.band.setData(selected ? C.slice(lo, hi + 1).map((c) => ({ time: c.time, value: 1, color: "rgba(245,179,1,0.20)" })) : []);
+}
+
+function renderDetail(p) {
+  const C = data.candles, n = p.n_candles || 1, s = p.index - n + 1, base = C[p.index].close;
+  const rows = C.slice(s, p.index + 1).map((c, k) => {
+    const upc = c.close >= c.open;
+    return `<tr><td>Nến ${k + 1}</td><td>${esc(c.time)}</td><td>${fmt(c.open)}</td><td>${fmt(c.high)}</td><td>${fmt(c.low)}</td><td>${fmt(c.close)}</td><td class="${upc ? "up" : "down"}">${upc ? "Tăng" : "Giảm"}</td></tr>`;
+  }).join("");
+  const after = [1, 3, 5].map((k) => {
+    const c = C[p.index + k];
+    if (!c) return `<span class="muted">+${k} phiên: chưa có</span>`;
+    const ch = (c.close / base - 1) * 100;
+    return `<span class="${ch >= 0 ? "up" : "down"}">+${k} phiên: ${ch >= 0 ? "+" : ""}${fmt(ch)}%</span>`;
+  }).join("");
+  const c5 = C[p.index + 5];
+  let verdict = "";
+  if (c5 && p.type !== "neutral") {
+    const ok = (p.type === "bullish") === (c5.close > base);
+    verdict = `<p>${ok ? "Sau 5 phiên, giá diễn biến đúng như kỳ vọng của mô hình." : "Sau 5 phiên, giá diễn biến ngược với kỳ vọng của mô hình."}</p>`;
+  }
+  const box = $("#patDetail");
+  box.innerHTML = `<div class="head"><h3>${esc(p.name_vi)}${p.confidence === "cao" ? " ★" : ""} · ${esc(p.time)}</h3>
+    <button type="button" id="patClear">Bỏ chọn</button></div>
+    <table><thead><tr><th></th><th>Ngày</th><th>Mở</th><th>Cao</th><th>Thấp</th><th>Đóng</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    <p>${esc(p.explanation)}</p><p class="muted">${esc(p.context)}</p>
+    <div class="after"><span class="muted">Diễn biến giá đóng cửa sau mô hình:</span>${after}</div>${verdict}
+    <p class="muted small">Chỉ là một trường hợp trong quá khứ, không đảm bảo mô hình sẽ lặp lại. Giá: nghìn đồng.</p>`;
+  box.hidden = false;
+  $("#patClear").onclick = clearSelection;
+}
+
+function selectPattern(p) {
+  selected = p;
+  paintHighlight(); renderDetail(p); renderPatterns();
+  const n = data.candles.length, k = p.n_candles || 1;
+  charts.main.timeScale().setVisibleLogicalRange({ from: Math.max(0, p.index - k - 14), to: Math.min(n + 3, p.index + 16) });
+  document.querySelector(".chart-card").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function clearSelection() {
+  selected = null; $("#patDetail").hidden = true;
+  if (data) { paintHighlight(); renderPatterns(); }
 }
 
 const visiblePatterns = () => data.patterns.filter((p) => $("#showLow").checked || p.confidence !== "thấp");
@@ -113,11 +173,12 @@ function renderPatterns() {
   list.forEach((p) => {
     const li = document.createElement("li");
     li.tabIndex = 0;
+    if (selected && selected.index === p.index && selected.key === p.key) li.classList.add("active");
     const cls = p.type === "bullish" ? "up" : p.type === "bearish" ? "down" : "flat";
     li.innerHTML = `<div class="row"><span class="name ${cls}">${esc(p.name_vi)}${p.confidence === "cao" ? " ★" : ""}</span>
       <span class="date">${esc(p.time)} · giá ${fmt(p.price)}</span><span class="conf ${p.confidence === "cao" ? "cao" : ""}">tin cậy ${esc(p.confidence)}</span></div>
       <p>${esc(p.explanation)}</p><p>${esc(p.context)}</p>`;
-    const go = () => charts.main.timeScale().setVisibleLogicalRange({ from: p.index - 30, to: p.index + 30 });
+    const go = () => selectPattern(p);
     li.onclick = go; li.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go());
     ul.appendChild(li);
   });
@@ -158,6 +219,7 @@ async function load(symbol) {
   if (!symbol) return;
   $("#symbol").value = symbol;
   $("#error").hidden = true; $("#loading").hidden = false;
+  selected = null; $("#patDetail").hidden = true;
   try {
     const res = await fetch(`/api/stock/${encodeURIComponent(symbol)}`);
     const body = await res.json().catch(() => ({}));
