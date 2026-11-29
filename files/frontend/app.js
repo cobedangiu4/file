@@ -59,7 +59,9 @@ function initCharts() {
   S.rsi.createPriceLine({ price: 30, color: "#0f9d58", lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: "" });
   S.hist = charts.macd.addHistogramSeries({ lastValueVisible: false, priceLineVisible: false });
   S.macd = ln(charts.macd, "#2f80ed", 2); S.sig = ln(charts.macd, "#f0a30a", 2);
-  darkMq.addEventListener("change", () => { Object.values(charts).forEach((c) => c.applyOptions(themeOpts())); if (data) paintCharts(); });
+  const dash = (color, w) => charts.main.addLineSeries({ color, lineWidth: w, lineStyle: LightweightCharts.LineStyle.Dashed, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+  S.projMed = dash("#2f80ed", 2); S.projLo = dash("#8e6bdb", 1); S.projHi = dash("#8e6bdb", 1);
+  darkMq.addEventListener("change", () => { Object.values(charts).forEach((c) => c.applyOptions(themeOpts())); if (simChart) simChart.applyOptions(themeOpts()); if (data) paintCharts(); });
 }
 
 function buildToggles() {
@@ -217,6 +219,7 @@ async function load(symbol) {
   $("#symbol").value = symbol;
   $("#error").hidden = true; $("#loading").hidden = false;
   selected = null; $("#patDetail").hidden = true;
+  bt.single = null; $("#btOut").hidden = true; $("#btError").hidden = true; $("#showProj").checked = false; applyProjection();
   try {
     const res = await fetch(`/api/stock/${encodeURIComponent(symbol)}`);
     const body = await res.json().catch(() => ({}));
@@ -226,6 +229,153 @@ async function load(symbol) {
     $("#error").textContent = e instanceof TypeError ? "Không kết nối được tới máy chủ. Hãy kiểm tra server đang chạy (uvicorn) rồi thử lại." : e.message;
     $("#error").hidden = false;
   } finally { $("#loading").hidden = true; }
+}
+
+// ===================== Backtest & tình huống tương tự =====================
+const bt = { single: null, multi: null };
+let btScope = "single", simChart = null, simSeries = [];
+const BASE_D = 20000;  // gốc thời gian giả cho biểu đồ quỹ đạo (trục x = số phiên sau ngày giống)
+const sgn = (x) => (x == null ? "flat" : x > 0 ? "up" : x < 0 ? "down" : "flat");
+const pc = (x, d = 2) => (x == null ? "–" : `${x > 0 ? "+" : ""}${fmt(x, d)}%`);
+const pcell = (x, d = 2, cls = "") => `<td class="${sgn(x)} ${cls}">${pc(x, d)}</td>`;
+
+async function runBt(kind) {
+  if (!data) return;
+  const loading = $("#btLoading"), err = $("#btError");
+  err.hidden = true; loading.hidden = false;
+  loading.textContent = kind === "multi" ? "Đang gộp backtest nhiều mã, có thể mất vài chục giây…" : "Đang chạy backtest (tải ~7 năm dữ liệu)…";
+  $("#btRun").disabled = $("#btMulti").disabled = true;
+  try {
+    const url = kind === "multi" ? `/api/backtest-multi?symbols=${QUICK.join(",")}` : `/api/backtest/${encodeURIComponent(data.symbol)}`;
+    const res = await fetch(url);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || `Lỗi máy chủ (HTTP ${res.status}).`);
+    bt[kind] = body; btScope = kind; renderBt();
+  } catch (e) {
+    err.textContent = e instanceof TypeError ? "Không kết nối được tới máy chủ. Hãy kiểm tra server rồi thử lại." : e.message;
+    err.hidden = false;
+  } finally { loading.hidden = true; $("#btRun").disabled = $("#btMulti").disabled = false; }
+}
+
+function renderBt() {
+  const scope = btScope === "multi" && bt.multi ? "multi" : bt.single ? "single" : "multi";
+  const src = bt[scope];
+  if (!src) return;
+  $("#btOut").hidden = false;
+  $("#btScopeBox").hidden = !(bt.single && bt.multi);
+  $("#btScope").value = scope;
+  const h = $("#btH").value, B = src.backtest;
+
+  $("#btMeta").textContent = scope === "single"
+    ? `Mã ${src.symbol} · ${B.eval_sessions} phiên đánh giá (${B.period.from} → ${B.period.to}) · phí mua ${fmt(src.costs.buy)}%, bán ${fmt(src.costs.sell)}% (gồm thuế)`
+    : `Gộp ${B.n_symbols} mã (${src.symbols_ok.join(", ")}) · ${B.eval_sessions} phiên-mã đánh giá` +
+      (Object.keys(src.errors).length ? ` · lỗi: ${Object.keys(src.errors).join(", ")}` : "");
+
+  const sigCells = (s, side) => {
+    if (!s || !s.n) return `<td class="sep">0</td><td>–</td><td>–</td><td>–</td>`;
+    return `<td class="sep">${s.n} (${s.episodes})</td>${pcell(s.avg)}<td>${fmt(s.win, 0)}%</td>${pcell(s.edge)}`;
+  };
+  let html = `<thead><tr><th rowspan="2">Ngưỡng ±</th>
+    <th colspan="4" class="grp sep">Điểm ≥ ngưỡng (Mua)</th><th colspan="4" class="grp sep">Điểm ≤ −ngưỡng (Bán)</th>
+    <th colspan="6" class="grp sep">Chiến lược: mua khi Mua, bán khi Bán</th></tr>
+    <tr><th class="sep">Tín hiệu (cụm)</th><th>TB sau ${h} phiên</th><th>Tỷ lệ tăng</th><th>Lợi thế</th>
+    <th class="sep">Tín hiệu (cụm)</th><th>TB sau ${h} phiên</th><th>Tỷ lệ giảm</th><th>Lợi thế</th>
+    <th class="sep">Số lệnh</th><th>Thắng</th><th>Lợi nhuận</th><th>Mua &amp; giữ</th><th>Sụt giảm tối đa</th><th>Nửa đầu → nửa sau</th></tr></thead><tbody>`;
+  B.thresholds.forEach((r) => {
+    const m = r.signals.mua[h], b = r.signals.ban[h], f = r.strategy.full, a1 = r.strategy.first, a2 = r.strategy.second;
+    const small = (m.n || 0) < 30 || (b.n || 0) < 30;
+    html += `<tr class="${small ? "small-n" : ""}" ${small ? 'title="Mẫu nhỏ (<30 tín hiệu), kém tin cậy"' : ""}><td>${fmt(r.threshold, 1)}</td>
+      ${sigCells(m, "mua")}${sigCells(b, "ban")}
+      <td class="sep">${f.trades}</td><td>${f.win == null ? "–" : fmt(f.win, 0) + "%"}</td>${pcell(f.total, 1)}<td class="flat">${pc(f.bh, 1)}</td>${pcell(f.mdd, 1)}
+      <td>${pc(a1.total, 1)} → ${pc(a2.total, 1)}</td></tr>`;
+  });
+  $("#btTable").innerHTML = html + "</tbody>";
+  const ref = B.thresholds[0].signals.mua[h];
+  $("#btBase").textContent = ref && ref.n ? `Mốc so sánh (mọi phiên): trung bình sau ${h} phiên = ${pc(ref.base_avg)}, tỷ lệ phiên giá tăng = ${fmt(ref.base_win, 0)}%.` : "";
+
+  $("#btSingleOnly").hidden = !bt.single;
+  if (bt.single) { renderThr(); renderSim(bt.single.similar); }
+}
+
+function renderThr() {
+  const sel = $("#btThr"), keep = sel.value || "2";
+  sel.innerHTML = bt.single.backtest.thresholds.map((r) => `<option value="${r.threshold}">±${fmt(r.threshold, 1)}</option>`).join("");
+  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : "2";
+  const T = Number(sel.value), s = bt.single.score_now;
+  const label = s >= T ? "Mua" : s <= -T ? "Bán" : "Chờ";
+  $("#btNow").innerHTML = `→ điểm hiện tại = <b>${s > 0 ? "+" : ""}${s}</b> → <span class="tag ${label}">${label}</span> <span class="muted small">(thẻ kiến nghị phía trên vẫn dùng ngưỡng ±2)</span>`;
+}
+
+function renderSim(sim) {
+  const rows = [5, 10, 20].map((h) => {
+    const s = sim.summary[h];
+    if (!s || !s.n) return `<tr><td>Sau ${h} phiên</td><td colspan="5" class="muted">chưa đủ dữ liệu</td></tr>`;
+    return `<tr><td>Sau ${h} phiên</td>${pcell(s.median)}${pcell(s.avg)}<td>${pc(s.p25)} → ${pc(s.p75)}</td><td>${fmt(s.up, 0)}%</td><td>${s.n}</td></tr>`;
+  }).join("");
+  $("#simSummary").innerHTML = `<table class="bt-table"><thead><tr><th></th><th>Trung vị</th><th>Trung bình</th><th>Khoảng 25–75%</th><th>Tỷ lệ tăng</th><th>Số mẫu</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="muted small">${sim.k} thời điểm giống nhất (cách nhau ≥ ${sim.spacing} phiên) trong ${sim.n_candidates} phiên lịch sử. Mẫu rất nhỏ nên chỉ mang tính tham khảo.</p>`;
+  drawSimChart(sim);
+  const ul = $("#simList");
+  ul.innerHTML = "";
+  sim.analogs.forEach((a) => {
+    const idx = data.candles.findIndex((c) => c.time === a.time);
+    const li = document.createElement("li");
+    li.tabIndex = idx >= 0 ? 0 : -1;
+    li.innerHTML = `<div class="row"><span class="name">${esc(a.time)}</span><span class="date">giống hơn ${fmt(a.similarity_pct, 0)}% số phiên · điểm lúc đó ${a.score > 0 ? "+" : ""}${a.score}</span>
+      <span>${[["5", a.ret5], ["10", a.ret10], ["20", a.ret20]].map(([h, v]) => `<span class="${sgn(v)}">+${h}: ${pc(v)}</span>`).join(" · ")}</span></div>
+      <p>${idx >= 0 ? "Bấm để xem ngày này trên biểu đồ giá." : "Ngày này nằm ngoài phạm vi biểu đồ đang hiển thị (700 ngày gần nhất)."}</p>`;
+    if (idx >= 0) {
+      const go = () => {
+        selected = null; $("#patDetail").hidden = true; paintHighlight(); renderPatterns();
+        S.band.setData([{ time: a.time, value: 1, color: "rgba(245,179,1,0.25)" }]);
+        charts.main.timeScale().setVisibleLogicalRange({ from: Math.max(0, idx - 30), to: Math.min(data.candles.length + 3, idx + 40) });
+        document.querySelector(".chart-card").scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      li.onclick = go; li.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go());
+    }
+    ul.appendChild(li);
+  });
+  applyProjection();
+}
+
+function drawSimChart(sim) {
+  const fmtT = (t) => "+" + (Math.round(t / 86400) - BASE_D);
+  if (!simChart) {
+    simChart = LightweightCharts.createChart($("#chartSim"), { autoSize: true, ...themeOpts(),
+      timeScale: { timeVisible: false, tickMarkFormatter: (t) => fmtT(t), borderColor: themeOpts().timeScale.borderColor },
+      localization: { timeFormatter: (t) => fmtT(t) + " phiên" } });
+  }
+  simSeries.forEach((s) => simChart.removeSeries(s)); simSeries = [];
+  const T0 = BASE_D * 86400;
+  const mk = (arr, opts) => {
+    const s = simChart.addLineSeries({ lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, ...opts });
+    s.setData(arr.map((v, j) => (v == null ? null : { time: T0 + j * 86400, value: v })).filter(Boolean));
+    simSeries.push(s); return s;
+  };
+  const muted = darkMq.matches ? "#5b6673" : "#b4bcc6", P = sim.projection, full = (a) => [0, ...a];
+  sim.analogs.forEach((a) => mk(a.path, { color: muted, lineWidth: 1 }));
+  mk(full(P.p75), { color: "#8e6bdb", lineWidth: 1, lineStyle: 2 });
+  mk(full(P.p25), { color: "#8e6bdb", lineWidth: 1, lineStyle: 2 });
+  const med = mk(full(P.median), { color: "#2f80ed", lineWidth: 3 });
+  med.createPriceLine({ price: 0, color: muted, lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: "" });
+  simChart.timeScale().fitContent();
+}
+
+function nextBusinessDays(dateStr, n) {
+  const out = [], d = new Date(dateStr + "T00:00:00Z");
+  while (out.length < n) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w !== 0 && w !== 6) out.push(d.toISOString().slice(0, 10)); }
+  return out;
+}
+
+function applyProjection() {
+  const on = $("#showProj").checked && bt.single && data && bt.single.symbol === data.symbol;
+  if (!on) { [S.projMed, S.projLo, S.projHi].forEach((s) => s.setData([])); return; }
+  const P = bt.single.similar.projection, days = nextBusinessDays(data.last_date, 20), base = data.last_close;
+  const mk = (arr) => [{ time: data.last_date, value: base },
+    ...arr.map((v, j) => (v == null ? null : { time: days[j], value: Math.round(base * (1 + v / 100) * 100) / 100 })).filter(Boolean)];
+  S.projMed.setData(mk(P.median)); S.projLo.setData(mk(P.p25)); S.projHi.setData(mk(P.p75));
+  const n = data.candles.length;
+  charts.main.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 100), to: n + 24 });
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -238,5 +388,11 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#quick").onclick = (e) => e.target.dataset.s && load(e.target.dataset.s);
   $("#search").onsubmit = (e) => { e.preventDefault(); load($("#symbol").value); };
   $("#showLow").onchange = () => data && paintMarkers();
+  $("#btRun").onclick = () => runBt("single");
+  $("#btMulti").onclick = () => runBt("multi");
+  $("#btH").onchange = renderBt;
+  $("#btScope").onchange = (e) => { btScope = e.target.value; renderBt(); };
+  $("#btThr").onchange = renderThr;
+  $("#showProj").onchange = applyProjection;
   load("VCB");
 });
