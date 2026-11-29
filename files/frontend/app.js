@@ -5,7 +5,7 @@ const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const fmt = (x, d = 2) => (x == null ? "–" : Number(x).toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
 
-let charts = {}, S = {}, data = null, syncing = false; selected = null;
+let charts = {}, S = {}, data = null, syncing = false, selected = null;
 const HL = "#f5b301";
 
 const LINES = [
@@ -46,8 +46,8 @@ function initCharts() {
 
   S.band = charts.main.addHistogramSeries({ priceScaleId: "band", lastValueVisible: false, priceLineVisible: false,
     autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) });
-    charts.main.priceScale("band").applyOptions({ scaleMargins: { top: 0, bottom: 0 } });
-  S.candle = charts.main.addCandlestickSeries({ borderVisible: false });
+  charts.main.priceScale("band").applyOptions({ scaleMargins: { top: 0, bottom: 0 } });
+  S.candle = charts.main.addCandlestickSeries({ borderVisible: true });
   S.vol = charts.main.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
   charts.main.priceScale("vol").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
   const ln = (chart, color, w = 1) => chart.addLineSeries({ color, lineWidth: w, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
@@ -85,9 +85,8 @@ const series = (key) => data.candles.map((c) => (c[key] == null ? { time: c.time
 
 function paintCharts() {
   const C = data.candles;
-  S.candle.applyOptions({ upColor: up(), downColor: down(), wickUpColor: up(), wickDownColor: down() });
+  S.candle.applyOptions({ upColor: up(), downColor: down(), wickUpColor: up(), wickDownColor: down(), borderUpColor: up(), borderDownColor: down() });
   paintHighlight();
-  S.candle.setData(C.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
   S.vol.setData(C.map((c) => ({ time: c.time, value: c.volume, color: (c.close >= c.open ? up() : down()) + "88" })));
   ["sma20", "sma50", "sma200", "ema12", "ema26", "bb_upper", "bb_mid", "bb_lower"].forEach((k) => S[k].setData(series(k)));
   S.rsi.setData(series("rsi14"));
@@ -96,9 +95,7 @@ function paintCharts() {
   applyToggles(); paintMarkers();
 }
 
-const visiblePatterns = () => data.patterns.filter((p) => $("#showLow").checked || p.confidence !== "thấp");
-
-// Tô sáng các nền của mô hình đang chọn: viền + bấc màu vàng, thêm dải nến mở ở phía sau 
+// Tô sáng các nến của mô hình đang chọn: viền + bấc màu vàng, thêm dải nền mờ phía sau
 function paintHighlight() {
   const C = data.candles, hi = selected ? selected.index : -1, lo = selected ? hi - (selected.n_candles || 1) + 1 : -1;
   S.candle.setData(C.map((c, i) => {
