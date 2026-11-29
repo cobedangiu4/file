@@ -87,7 +87,7 @@ def detect_patterns(df: pd.DataFrame) -> list:
             ctx += f" Volume phiên này = {ratio:.1f}x trung bình 20 phiên."
         out.append({"index": int(i), "time": times[i], "key": key, "name_vi": name, "short": short,
                     "type": typ, "confidence": conf, "score": score, "explanation": expl,
-                    "context": ctx, "price": round(float(c[i]), 2)})
+                    "context": ctx, "price": round(float(c[i]), 2), "n_candles": n})
 
     for i in range(len(d)):
         if rng[i] <= 0:
