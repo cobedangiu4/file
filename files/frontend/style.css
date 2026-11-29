@@ -77,3 +77,13 @@ footer { text-align: center; color: var(--muted); font-size: 12.5px; padding: 16
   .price { font-size: 42px; }
   #chartMain { height: 320px; }
 }
+
+.pat-detail { border: 1px solid #f5b301; background: color-mix(in srgb, #f5b301 8%, var(--card)); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+.pat-detail .head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.pat-detail h3 { margin: 0; font-size: 16px; }
+.pat-detail table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 8px 0; }
+.pat-detail th, .pat-detail td { text-align: right; padding: 3px 8px; border-bottom: 1px solid var(--line); }
+.pat-detail th:first-child, .pat-detail td:first-child, .pat-detail th:nth-child(2), .pat-detail td:nth-child(2) { text-align: left; }
+.pat-detail .after { display: flex; flex-wrap: wrap; gap: 14px; font-weight: 600; margin-top: 6px; }
+.pat-detail p { margin: 6px 0 0; font-size: 13.5px; }
+.plist li.active { background: var(--wait-bg); box-shadow: inset 3px 0 0 #f5b301; }
