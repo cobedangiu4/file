@@ -87,3 +87,18 @@ footer { text-align: center; color: var(--muted); font-size: 12.5px; padding: 16
 .pat-detail .after { display: flex; flex-wrap: wrap; gap: 14px; font-weight: 600; margin-top: 6px; }
 .pat-detail p { margin: 6px 0 0; font-size: 13.5px; }
 .plist li.active { background: var(--wait-bg); box-shadow: inset 3px 0 0 #f5b301; }
+
+.bt { margin-top: 16px; }
+.bt h3 { font-size: 15px; margin: 18px 0 6px; }
+.bt-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.bt-actions select, .thr-pick select { font: inherit; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.scroll { overflow-x: auto; }
+.bt-table { border-collapse: collapse; width: 100%; font-size: 12.5px; white-space: nowrap; }
+.bt-table th, .bt-table td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: right; }
+.bt-table th { color: var(--muted); font-weight: 600; text-align: center; }
+.bt-table td:first-child, .bt-table th:first-child { text-align: left; font-weight: 600; }
+.bt-table th.grp { border-bottom: 2px solid var(--line); }
+.bt-table td.sep, .bt-table th.sep { border-left: 1px solid var(--line); }
+.bt-table tr.small-n td { opacity: .55; }
+#chartSim { height: 260px; }
+.thr-pick { font-size: 14px; }
