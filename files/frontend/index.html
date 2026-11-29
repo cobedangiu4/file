@@ -62,6 +62,45 @@
         <ul id="indicators" class="ilist"></ul>
       </section>
     </div>
+
+    <section class="box bt" id="btBox">
+      <h2>Backtest ngưỡng &amp; tình huống tương tự</h2>
+      <p class="muted small">Kiểm tra xem điểm Mua/Bán của ứng dụng đã "đúng" bao nhiêu trong quá khứ (~7 năm nếu nguồn có đủ dữ liệu),
+        và tìm những thời điểm trước đây có bức tranh kỹ thuật giống hiện tại. Kết quả quá khứ không đảm bảo tương lai.</p>
+      <div class="bt-actions">
+        <button type="button" id="btRun" class="primary">Chạy backtest cho mã này</button>
+        <button type="button" id="btMulti">Gộp 8 mã chọn nhanh (chậm hơn, mẫu lớn hơn)</button>
+        <label class="check">Chân trời:
+          <select id="btH"><option value="5">5 phiên</option><option value="10" selected>10 phiên</option><option value="20">20 phiên</option></select>
+        </label>
+        <label class="check" id="btScopeBox" hidden>Xem:
+          <select id="btScope"><option value="single">Mã này</option><option value="multi">Gộp các mã</option></select>
+        </label>
+      </div>
+      <div id="btLoading" class="loading" hidden></div>
+      <div id="btError" class="error" role="alert" hidden></div>
+
+      <div id="btOut" hidden>
+        <div id="btMeta" class="muted small"></div>
+        <div class="scroll"><table id="btTable" class="bt-table"></table></div>
+        <p class="muted small" id="btBase"></p>
+        <p class="muted small">Cách đọc: "Lợi thế" = mức chênh so với trung bình mọi phiên (dương = tín hiệu có ích; với Bán, giá giảm nhiều hơn bình thường là có lợi).
+          Chiến lược chỉ mua (không bán khống), khớp lệnh ở giá mở cửa phiên sau, đã tính phí và thuế. Hàng mờ = dưới 30 tín hiệu, kém tin cậy.
+          Các tín hiệu liên tiếp trùng nhau nên số "cụm" mới phản ánh số tình huống độc lập. Đừng chọn ngưỡng "đẹp nhất" trên một mã:
+          hãy xem nó có nhất quán giữa nửa đầu và nửa sau, và giữa nhiều mã không.</p>
+
+        <div id="btSingleOnly">
+          <p class="thr-pick">Ngưỡng áp dụng thử: <select id="btThr"></select> <span id="btNow"></span></p>
+          <h3>Tình huống tương tự hiện tại</h3>
+          <div id="simSummary" class="scroll"></div>
+          <div class="chart-label">Quỹ đạo giá (% so với ngày giống) của các tình huống tương tự; đường đậm = trung vị, nét đứt = khoảng 25–75%</div>
+          <div id="chartSim" class="chart"></div>
+          <label class="check"><input type="checkbox" id="showProj"> Vẽ dự phóng (trung vị và khoảng 25–75%) lên biểu đồ giá</label>
+          <p class="muted small">Dự phóng chỉ là trung vị của vài tình huống giống nhau trong quá khứ, không phải dự báo. Ngày tương lai tính theo ngày thường, chưa trừ ngày lễ.</p>
+          <ul id="simList" class="plist"></ul>
+        </div>
+      </div>
+    </section>
   </div>
 </main>
 <footer>Chỉ mang tính tham khảo, không phải lời khuyên đầu tư. Dữ liệu từ API công khai của VCI và TCBS.</footer>
