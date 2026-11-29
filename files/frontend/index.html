@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phân tích cổ phiếu HOSE</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>Phân tích cổ phiếu HOSE</h1>
+  <form id="search" autocomplete="off">
+    <input id="symbol" type="text" maxlength="10" placeholder="Nhập mã, ví dụ VCB" aria-label="Mã cổ phiếu">
+    <button type="submit" class="primary">Phân tích</button>
+  </form>
+  <div id="quick" class="chips" aria-label="Chọn nhanh"></div>
+</header>
+
+<main>
+  <div id="error" class="error" role="alert" hidden></div>
+  <div id="loading" class="loading" hidden>Đang tải dữ liệu…</div>
+
+  <div id="content" hidden>
+    <section class="hero">
+      <div class="price-box">
+        <div class="sym" id="sym"></div>
+        <div class="price" id="price"></div>
+        <div class="chg" id="chg"></div>
+        <div class="muted" id="meta"></div>
+        <div class="muted small">Đơn vị giá: nghìn đồng (60.5 = 60.500đ)</div>
+      </div>
+      <aside class="rec" id="rec">
+        <div class="rec-head"><span class="badge" id="recAction"></span><span id="recStrength" class="muted"></span></div>
+        <div class="gauge" aria-hidden="true"><i id="gaugeDot"></i></div>
+        <div class="gauge-labels"><span>Bán</span><span>Chờ</span><span>Mua</span></div>
+        <p id="recSummary"></p>
+        <ul id="recReasons" class="reasons"></ul>
+        <p class="disclaimer" id="recDisclaimer"></p>
+      </aside>
+    </section>
+
+    <section class="chart-card">
+      <div class="toolbar" id="toggles"></div>
+      <label class="check"><input type="checkbox" id="showLow"> Hiện cả mô hình độ tin cậy thấp</label>
+      <div id="chartMain" class="chart"></div>
+      <div class="chart-label">RSI (14)</div>
+      <div id="chartRsi" class="chart"></div>
+      <div class="chart-label">MACD (12, 26, 9)</div>
+      <div id="chartMacd" class="chart"></div>
+    </section>
+
+    <div class="cols">
+      <section>
+        <h2>Mô hình nến <span class="muted" id="patCount"></span></h2>
+        <p class="muted small">Bấm vào một mô hình để chart nhảy tới đó. ★ = độ tin cậy cao.</p>
+        <ul id="patterns" class="plist"></ul>
+      </section>
+      <section>
+        <h2>Chỉ báo hiện tại</h2>
+        <ul id="indicators" class="ilist"></ul>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>Chỉ mang tính tham khảo, không phải lời khuyên đầu tư. Dữ liệu từ API công khai của VCI và TCBS.</footer>
+<script src="app.js"></script>
+</body>
+</html>
