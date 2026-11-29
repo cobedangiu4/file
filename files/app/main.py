@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 
+from .backtest import get_backtest, get_backtest_multi
 from .payload import get_payload
 
 app = FastAPI(title="Phân tích cổ phiếu HOSE")
@@ -24,6 +25,27 @@ def health():
 def stock(symbol: str, days: int = Query(700, ge=60, le=3000)):
     try:
         return get_payload(symbol, days)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.get("/api/backtest/{symbol}")
+def backtest(symbol: str, days: int = Query(1800, ge=500, le=3500)):
+    """So sánh các ngưỡng điểm + tìm tình huống tương tự trong quá khứ cho một mã."""
+    try:
+        return get_backtest(symbol, days)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.get("/api/backtest-multi")
+def backtest_multi(symbols: str = Query(..., description="VD: VCB,FPT,HPG"), days: int = Query(1800, ge=500, le=3500)):
+    """Gộp backtest nhiều mã (tối đa 10) để có mẫu lớn hơn, đáng tin hơn một mã."""
+    lst = [x.strip() for x in symbols.split(",") if x.strip()][:10]
+    if not lst:
+        raise HTTPException(status_code=400, detail="Cần ít nhất một mã, ví dụ: VCB,FPT,HPG")
+    try:
+        return get_backtest_multi(lst, days)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
